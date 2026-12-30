@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LRC 歌词修复工具</title>
+<style>
+  :root {
+    --bg: #101216;
+    --panel: #171a20;
+    --card: #1d212a;
+    --card-2: #222733;
+    --border: #2b313c;
+    --text: #e9ecf1;
+    --dim: #98a1af;
+    --dim-2: #6f7887;
+    --accent: #e63946;
+    --accent-soft: rgba(230, 57, 70, 0.14);
+    --green: #35c46a;
+    --green-soft: rgba(53, 196, 106, 0.12);
+    --amber: #f0b429;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+  body {
+    background: radial-gradient(1200px 500px at 20% -10%, #1b2029 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(16, 18, 22, 0.82);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .logo {
+    width: 44px; height: 44px; flex-shrink: 0;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, var(--accent), #a61f2b);
+    color: #fff;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    box-shadow: 0 6px 18px rgba(230, 57, 70, 0.25);
+  }
+  .brand h1 { font-size: 18px; line-height: 1.3; }
+  .brand p { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 12px;
+    color: var(--dim);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--green); border-color: rgba(53, 196, 106, 0.4); background: var(--green-soft); }
+
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 28px 40px; }
+
+  .drop {
+    border: 1.5px dashed #3a4150;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(29, 33, 42, 0.9), rgba(23, 26, 32, 0.9));
+    padding: 26px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, transform 0.15s;
+  }
+  .drop:hover, .drop:focus-visible { border-color: var(--accent); outline: none; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+  .drop-title { font-size: 15px; font-weight: 600; }
+  .drop-title span { color: var(--accent); }
+  .drop-tip { color: var(--dim); font-size: 12px; margin-top: 6px; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 14px 0;
+  }
+  .spacer { flex: 1; }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s, opacity 0.15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.38; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover:not(:disabled) { filter: brightness(1.1); color: #fff; }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--dim);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check input { accent-color: var(--accent); }
+
+  .paste { margin-bottom: 14px; }
+  .paste textarea {
+    width: 100%;
+    min-height: 150px;
+    resize: vertical;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--text);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    line-height: 1.7;
+    outline: none;
+  }
+  .paste textarea:focus { border-color: var(--accent); }
+  .paste-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .panel-head b { color: var(--text); font-size: 13px; }
+  .count {
+    min-width: 22px;
+    text-align: center;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--card-2);
+    color: var(--dim);
+    font-size: 11px;
+  }
+
+  .file-list { list-style: none; max-height: 520px; overflow-y: auto; }
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(43, 49, 60, 0.65);
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .file-item:last-child { border-bottom: none; }
+  .file-item:hover { background: rgba(255, 255, 255, 0.03); }
+  .file-item.active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .file-main { min-width: 0; flex: 1; }
+  .file-name {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-meta {
+    color: var(--dim-2);
+    font-size: 11px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file-meta .warn { color: var(--amber); }
+  .file-meta .good { color: var(--green); }
+  .remove {
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    color: var(--dim-2);
+    font-size: 17px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 6px;
+  }
+  .remove:hover { color: var(--accent); background: rgba(230, 57, 70, 0.1); }
+  .empty-list {
+    padding: 42px 16px;
+    text-align: center;
+    color: var(--dim-2);
+    font-size: 12px;
+  }
+
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .preview-title { min-width: 0; }
+  .preview-title b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; }
+  .preview-title span { color: var(--dim-2); font-size: 11px; }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button { border: none; border-radius: 0; padding: 5px 12px; font-size: 12px; background: transparent; color: var(--dim); }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--card-2); color: var(--text); }
+
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .chip {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .chip.good { color: var(--green); border-color: rgba(53, 196, 106, 0.35); background: var(--green-soft); }
+  .chip.warn { color: var(--amber); border-color: rgba(240, 180, 41, 0.35); background: rgba(240, 180, 41, 0.08); }
+
+  .code {
+    margin: 0;
+    max-height: 520px;
+    overflow: auto;
+    padding: 10px 0 14px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    line-height: 1.75;
+    background: #14171d;
+  }
+  .line { display: flex; min-height: 22px; }
+  .line:hover { background: rgba(255, 255, 255, 0.03); }
+  .line.changed { background: rgba(53, 196, 106, 0.06); box-shadow: inset 3px 0 0 var(--green); }
+  .ln {
+    flex: 0 0 46px;
+    text-align: right;
+    padding-right: 12px;
+    color: #4f5765;
+    user-select: none;
+  }
+  .tx { flex: 1; padding-right: 16px; white-space: pre-wrap; word-break: break-word; color: #d7dce4; }
+  .line.changed .tx { color: #eaf7ee; }
+  .preview-empty {
+    padding: 70px 20px;
+    text-align: center;
+    color: var(--dim-2);
+    font-size: 13px;
+  }
+
+  .rules {
+    margin-top: 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(23, 26, 32, 0.6);
+    padding: 10px 14px;
+    color: var(--dim);
+    font-size: 12px;
+  }
+  .rules summary { cursor: pointer; color: var(--text); font-size: 13px; }
+  .rules ul { margin: 8px 0 2px 18px; }
+  .rules li { margin: 3px 0; }
+  .rules code { color: #cfd6e2; background: var(--card); padding: 1px 5px; border-radius: 4px; }
+
+  footer { text-align: center; color: var(--dim-2); font-size: 11px; padding: 18px 20px 30px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(20, 23, 29, 0.96);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 16px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 50;
+    max-width: 80vw;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 860px) {
+    .topbar { padding: 14px 16px; }
+    main { padding: 16px; }
+    .workspace { grid-template-columns: 1fr; }
+    .file-list { max-height: 240px; }
+    .preview-title b { max-width: 70vw; }
+    .brand p { display: none; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">LRC</div>
+      <div>
+        <h1>LRC 歌词修复工具</h1>
+        <p>去 BOM · 时间轴统一为 [mm:ss.cc] · 完全本地处理</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge ok">离线可用</span>
+      <span class="badge">文件不上传</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="drop" id="drop" tabindex="0" role="button" aria-label="选择或拖入 LRC 文件">
+      <div class="drop-title">把 <span>.lrc</span> 文件拖到这里，或点击选择</div>
+      <div class="drop-tip">支持一次选多个；也支持直接粘贴歌词文本。自动识别 UTF-8 / GBK 编码</div>
+    </section>
+
+    <div class="toolbar">
+      <button id="pick" type="button">选择文件</button>
+      <button id="pasteToggle" type="button">粘贴文本</button>
+      <label class="check">
+        <input type="checkbox" id="suffix" />
+        文件名加 _fixed 后缀
+      </label>
+      <span class="spacer"></span>
+      <button id="zipBtn" class="primary" type="button" disabled>打包下载 ZIP</button>
+      <button id="clearBtn" type="button" disabled>清空</button>
+    </div>
+
+    <section class="paste" id="pastePanel" hidden>
+      <textarea id="pasteText" spellcheck="false" placeholder="把 LRC 歌词文本粘贴到这里，例如：&#10;[00:00.00]歌名 - 歌手&#10;[00:12:34]第一句歌词&#10;【00:16:20】第二句歌词"></textarea>
+      <div class="paste-foot">
+        <button id="pasteCancel" type="button">取消</button>
+        <button id="pasteAdd" class="primary" type="button">解析并加入</button>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel">
+        <div class="panel-head">
+          <b>待处理文件</b>
+          <span class="count" id="fileCount">0</span>
+        </div>
+        <ul class="file-list" id="fileList"></ul>
+        <div class="empty-list" id="emptyList">还没有文件</div>
+      </aside>
+
+      <section class="panel">
+        <div class="preview-head">
+          <div class="preview-title">
+            <b id="previewName">未选择文件</b>
+            <span id="previewMeta">拖入文件后在这里预览</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <div class="seg" id="viewSeg">
+              <button type="button" data-view="fixed" class="on">修复结果</button>
+              <button type="button" data-view="original">原文</button>
+            </div>
+            <button id="downloadOne" type="button" disabled>下载此文件</button>
+          </div>
+        </div>
+        <div class="stats" id="stats" hidden></div>
+        <div class="code" id="previewBody">
+          <div class="preview-empty">还没有可预览的内容</div>
+        </div>
+      </section>
+    </section>
+
+    <details class="rules">
+      <summary>处理规则</summary>
+      <ul>
+        <li>统一输出 <b>UTF-8 无 BOM</b>，避免播放器把文件头时间轴读成非法字符。</li>
+        <li>时间轴统一为 <code>[mm:ss.cc]</code>，例如 <code>[01:23.45]</code>。</li>
+        <li>兼容 <code>[mm:ss]</code>、<code>[mm:ss.x]</code>、<code>[mm:ss.xx]</code>、<code>[mm:ss.xxx]</code>、<code>[mm:ss:xx]</code>、全角 <code>【mm:ss:xx】</code>。</li>
+        <li>第三段超过两位会按毫秒截断为百分秒（<code>[00:04:567]</code> → <code>[00:04.56]</code>），不会把 78 当秒数判非法。</li>
+        <li><code>[ar:歌手]</code>、<code>[ti:标题]</code>、<code>[offset:0]</code> 等标签原样保留。</li>
+        <li>旧文件如果是 GBK 编码，会自动按 GBK 读取，再以 UTF-8 输出。</li>
+      </ul>
+    </details>
+  </main>
+
+  <footer>所有处理都在本机浏览器内完成，不会上传任何文件。</footer>
+
+  <div class="toast" id="toast"></div>
+  <input type="file" id="fileInput" multiple accept=".lrc,.txt,text/plain" hidden />
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------------- 时间轴规范化 ---------------- */
+  var TS_RE = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
+  var FW_OPEN = /[【［]/g;
+  var FW_CLOSE = /[】］]/g;
+
+  function normalizeText(input) {
+    var hadBom = input.charCodeAt(0) === 0xFEFF;
+    var text = hadBom ? input.slice(1) : input;
+
+    var fwCount = (text.match(FW_OPEN) || []).length + (text.match(FW_CLOSE) || []).length;
+    text = text.replace(FW_OPEN, '[').replace(FW_CLOSE, ']');
+
+    var total = 0;
+    var changed = 0;
+    var fixed = text.replace(TS_RE, function (all, m, s, f) {
+      total++;
+      var mm = String(m).padStart(2, '0');
+      var ss = String(s).padStart(2, '0');
+      var cc = '00';
+      if (f) {
+        if (f.length === 1) cc = f + '0';
+        else if (f.length >= 2) cc = f.slice(0, 2);
+      }
+      var out = '[' + mm + ':' + ss + '.' + cc + ']';
+      if (out !== all) changed++;
+      return out;
+    });
+
+    return {
+      fixed: fixed,
+      hadBom: hadBom,
+      total: total,
+      changed: changed,
+      fwCount: fwCount
+    };
+  }
+
+  function decodeBuffer(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var bom = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+    var text;
+    var encoding;
+
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      encoding = 'UTF-8';
+    } catch (e1) {
+      try {
+        text = new TextDecoder('gbk').decode(bytes);
+        encoding = 'GBK';
+      } catch (e2) {
+        text = new TextDecoder('utf-8').decode(bytes);
+        encoding = '未知';
+      }
+    }
+
+    return { text: text, encoding: encoding, bom: bom };
+  }
+
+  /* ---------------- 状态 ---------------- */
+  var state = {
+    files: [],
+    selectedId: null,
+    view: 'fixed',
+    seq: 0
+  };
+
+  function current() {
+    for (var i = 0; i < state.files.length; i++) {
+      if (state.files[i].id === state.selectedId) return state.files[i];
+    }
+    return null;
+  }
+
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function addEntry(name, text, encoding, bom, size) {
+    var result = normalizeText(text);
+    var entry = {
+      id: 'f' + (++state.seq),
+      name: name,
+      original: text,
+      fixed: result.fixed,
+      encoding: encoding,
+      bom: bom,
+      changed: result.changed,
+      total: result.total,
+      fwCount: result.fwCount,
+      size: size,
+      hadBomText: result.hadBom
+    };
+    state.files.push(entry);
+    state.selectedId = entry.id;
+    renderAll();
+    return entry;
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function renderAll() {
+    renderList();
+    renderPreview();
+    var has = state.files.length > 0;
+    $('zipBtn').disabled = !has;
+    $('clearBtn').disabled = !has;
+    $('fileCount').textContent = String(state.files.length);
+    $('emptyList').style.display = has ? 'none' : '';
+  }
+
+  function renderList() {
+    var list = $('fileList');
+    list.textContent = '';
+
+    state.files.forEach(function (file) {
+      var li = document.createElement('li');
+      li.className = 'file-item' + (file.id === state.selectedId ? ' active' : '');
+      li.dataset.id = file.id;
+
+      var main = document.createElement('div');
+      main.className = 'file-main';
+
+      var name = document.createElement('div');
+      name.className = 'file-name';
+      name.textContent = file.name;
+
+      var meta = document.createElement('div');
+      meta.className = 'file-meta';
+      var parts = [file.encoding + ' · ' + formatSize(file.size)];
+      if (file.changed > 0) parts.push('<span class="good">修正 ' + file.changed + ' 处</span>');
+      else if (file.total > 0) parts.push('格式已标准');
+      else parts.push('<span class="warn">未检测到时间轴</span>');
+      meta.innerHTML = parts.join(' · ');
+
+      main.appendChild(name);
+      main.appendChild(meta);
+
+      var remove = document.createElement('button');
+      remove.className = 'remove';
+      remove.type = 'button';
+      remove.title = '移除';
+      remove.textContent = '×';
+      remove.dataset.remove = file.id;
+
+      li.appendChild(main);
+      li.appendChild(remove);
+      list.appendChild(li);
+    });
+  }
+
+  function diffSet(a, b) {
+    var set = {};
+    var len = Math.max(a.length, b.length);
+    for (var i = 0; i < len; i++) {
+      if (a[i] !== b[i]) set[i] = true;
+    }
+    return set;
+  }
+
+  function renderPreview() {
+    var file = current();
+    var body = $('previewBody');
+    var stats = $('stats');
+
+    if (!file) {
+      $('previewName').textContent = '未选择文件';
+      $('previewMeta').textContent = '拖入文件后在这里预览';
+      $('downloadOne').disabled = true;
+      stats.hidden = true;
+      stats.textContent = '';
+      body.textContent = '';
+      var empty = document.createElement('div');
+      empty.className = 'preview-empty';
+      empty.textContent = '还没有可预览的内容';
+      body.appendChild(empty);
+      return;
+    }
+
+    $('previewName').textContent = file.name;
+    $('previewMeta').textContent = file.encoding + ' → UTF-8' + (file.bom ? '（已移除 BOM）' : '') + ' · ' + formatSize(file.size);
+    $('downloadOne').disabled = false;
+
+    stats.hidden = false;
+    stats.textContent = '';
+    addChip(stats, file.bom || file.hadBomText ? 'BOM 已移除' : '无 BOM', file.bom || file.hadBomText ? 'good' : '');
+    addChip(stats, '时间轴 ' + file.total + ' 处', '');
+    addChip(stats, file.changed ? '修正 ' + file.changed + ' 处' : '格式已标准', file.changed ? 'good' : '');
+    if (file.fwCount) addChip(stats, '全角括号 ' + file.fwCount + ' 处', 'warn');
+    if (!file.total) addChip(stats, '未检测到时间轴', 'warn');
+
+    var originalLines = file.original.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+    var fixedLines = file.fixed.split(/\r\n|\n|\r/);
+    var showLines = state.view === 'fixed' ? fixedLines : originalLines;
+    var changedSet = state.view === 'fixed' ? diffSet(originalLines, fixedLines) : {};
+
+    body.textContent = '';
+    var frag = document.createDocumentFragment();
+    showLines.forEach(function (line, i) {
+      var row = document.createElement('div');
+      row.className = 'line' + (changedSet[i] ? ' changed' : '');
+      if (changedSet[i]) row.title = '原文：' + (originalLines[i] || '');
+
+      var ln = document.createElement('span');
+      ln.className = 'ln';
+      ln.textContent = String(i + 1);
+
+      var tx = document.createElement('span');
+      tx.className = 'tx';
+      tx.textContent = line === '' ? '\u00a0' : line;
+
+      row.appendChild(ln);
+      row.appendChild(tx);
+      frag.appendChild(row);
+    });
+    body.appendChild(frag);
+  }
+
+  function addChip(parent, text, cls) {
+    var el = document.createElement('span');
+    el.className = 'chip' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    parent.appendChild(el);
+  }
+
+  /* ---------------- 文件读取 ---------------- */
+  function readFile(file) {
+    return file.arrayBuffer().then(function (buffer) {
+      var decoded = decodeBuffer(buffer);
+      addEntry(file.name, decoded.text, decoded.encoding, decoded.bom, file.size);
+    }).catch(function () {
+      toast('读取失败：' + file.name);
+    });
+  }
+
+  function handleFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () { return readFile(file); });
+    });
+    chain.then(function () {
+      toast('已加入 ' + files.length + ' 个文件');
+    });
+  }
+
+  function chooseFiles() {
+    $('fileInput').click();
+  }
+
+  /* ---------------- 下载 ---------------- */
+  function outputName(name) {
+    var suffix = $('suffix').checked ? '_fixed' : '';
+    var dot = name.lastIndexOf('.');
+    if (dot <= 0) return name + suffix + '.lrc';
+    return name.slice(0, dot) + suffix + name.slice(dot);
+  }
+
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function downloadOne() {
+    var file = current();
+    if (!file) return;
+    var blob = new Blob([file.fixed], { type: 'text/plain;charset=utf-8' });
+    downloadBlob(blob, outputName(file.name));
+    toast('已下载：' + outputName(file.name));
+  }
+
+  /* ---------------- ZIP（store，无压缩依赖） ---------------- */
+  var CRC_TABLE = (function () {
+    var table = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildZip(entries) {
+    var enc = new TextEncoder();
+    var now = new Date();
+    var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+    var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+
+    var parts = [];
+    var central = [];
+    var offset = 0;
+
+    entries.forEach(function (entry) {
+      var nameBytes = enc.encode(entry.name);
+      var data = enc.encode(entry.text);
+      var crc = crc32(data);
+
+      var local = new Uint8Array(30 + nameBytes.length);
+      var lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+
+      parts.push(local, data);
+
+      var cen = new Uint8Array(46 + nameBytes.length);
+      var cv = new DataView(cen.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cen.set(nameBytes, 46);
+
+      central.push(cen);
+      offset += local.length + data.length;
+    });
+
+    var centralSize = 0;
+    central.forEach(function (item) { centralSize += item.length; });
+
+    var end = new Uint8Array(22);
+    var ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+
+    var all = parts.concat(central, [end]);
+    return new Blob(all, { type: 'application/zip' });
+  }
+
+  function uniqueName(name, used) {
+    if (!used[name]) { used[name] = 1; return name; }
+    var dot = name.lastIndexOf('.');
+    var base = dot > 0 ? name.slice(0, dot) : name;
+    var ext = dot > 0 ? name.slice(dot) : '';
+    var n = used[name] + 1;
+    var candidate;
+    do {
+      candidate = base + ' (' + n + ')' + ext;
+      n++;
+    } while (used[candidate]);
+    used[name] = n - 1;
+    used[candidate] = 1;
+    return candidate;
+  }
+
+  function downloadZip() {
+    if (!state.files.length) return;
+    var used = {};
+    var entries = state.files.map(function (file) {
+      return { name: uniqueName(outputName(file.name), used), text: file.fixed };
+    });
+    var blob = buildZip(entries);
+    downloadBlob(blob, 'lrc-fixed-' + timestamp() + '.zip');
+    toast('已打包 ' + entries.length + ' 个文件');
+  }
+
+  function timestamp() {
+    var d = new Date();
+    function p(n) { return String(n).padStart(2, '0'); }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  /* ---------------- 事件 ---------------- */
+  var drop = $('drop');
+  var input = $('fileInput');
+
+  drop.addEventListener('click', chooseFiles);
+  drop.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      chooseFiles();
+    }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (name) {
+    drop.addEventListener(name, function (e) {
+      e.preventDefault();
+      drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'dragend'].forEach(function (name) {
+    drop.addEventListener(name, function () { drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    drop.classList.remove('over');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  // 防止拖到页面其他位置时浏览器直接打开文件
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  input.addEventListener('change', function () {
+    handleFiles(input.files);
+    input.value = '';
+  });
+
+  $('pick').addEventListener('click', chooseFiles);
+  $('clearBtn').addEventListener('click', function () {
+    state.files = [];
+    state.selectedId = null;
+    renderAll();
+    toast('已清空');
+  });
+  $('zipBtn').addEventListener('click', downloadZip);
+  $('downloadOne').addEventListener('click', downloadOne);
+
+  $('suffix').addEventListener('change', function () {
+    toast('下载文件名将' + ($('suffix').checked ? '带 _fixed 后缀' : '保持原名'));
+  });
+
+  $('pasteToggle').addEventListener('click', function () {
+    $('pastePanel').hidden = !$('pastePanel').hidden;
+    if (!$('pastePanel').hidden) $('pasteText').focus();
+  });
+  $('pasteCancel').addEventListener('click', function () {
+    $('pastePanel').hidden = true;
+  });
+  $('pasteAdd').addEventListener('click', function () {
+    var text = $('pasteText').value;
+    if (!text.trim()) { toast('先粘贴歌词文本'); return; }
+    var name = '粘贴文本-' + timestamp() + '-' + (state.seq + 1) + '.lrc';
+    addEntry(name, text, '文本', false, new Blob([text]).size);
+    $('pasteText').value = '';
+    $('pastePanel').hidden = true;
+    toast('已加入粘贴的歌词');
+  });
+
+  $('fileList').addEventListener('click', function (e) {
+    var remove = e.target.closest('[data-remove]');
+    if (remove) {
+      var id = remove.dataset.remove;
+      state.files = state.files.filter(function (f) { return f.id !== id; });
+      if (state.selectedId === id) {
+        state.selectedId = state.files.length ? state.files[0].id : null;
+      }
+      renderAll();
+      return;
+    }
+    var item = e.target.closest('.file-item');
+    if (item) {
+      state.selectedId = item.dataset.id;
+      renderAll();
+    }
+  });
+
+  $('viewSeg').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-view]');
+    if (!btn) return;
+    state.view = btn.dataset.view;
+    Array.prototype.forEach.call($('viewSeg').children, function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+    renderPreview();
+  });
+
+  /* ---------------- 测试钩子（不影响正常使用） ---------------- */
+  window.__LRC_TOOL__ = {
+    normalizeText: normalizeText,
+    decodeBuffer: decodeBuffer,
+    buildZip: buildZip,
+    state: state,
+    addEntry: addEntry
+  };
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
